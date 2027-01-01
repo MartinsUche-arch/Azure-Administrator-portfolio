@@ -104,9 +104,32 @@ Identified an inbound NSG deny rule that would block authorized HTTP traffic. Co
 
 ## Monitoring
 
-Configured Azure Firewall diagnostic settings and a Log Analytics workspace for centralized network rule logging.
+I verified both firewall decisions in a repeat deployment of the lab. A failed TCP test alone could have pointed to a routing problem or an NSG restriction. The Azure Firewall logs showed where the RDP attempt was denied.
 
-Firewall log ingestion and independent verification remain pending.
+| DEV to PROD test | Result on DEV | Azure Firewall network log |
+|---|---|---|
+| HTTP over TCP 80 | IIS returned HTTP 200 | Allow via `FW-Http-rule` |
+| RDP over TCP 3389 | TCP connection failed | Deny, with no rule name shown |
+
+![Log Analytics results showing HTTP allowed and RDP denied](Screenshots/Firewall-decisions.png)
+
+### How I verified the traffic
+
+1. I tested IIS locally on PROD, then requested the site from DEV. Both returned HTTP 200.
+2. Azure Network Watcher reported the same next hop in both directions, the firewall at `10.0.2.4`.
+3. I sent resource-specific network rule logs to Log Analytics, repeated the DEV tests and ran this KQL query.
+
+```kusto
+AZFWNetworkRule
+| where TimeGenerated > ago(1h)
+| where SourceIp == "10.2.1.4"
+| where DestinationIp == "10.1.1.4"
+| where DestinationPort in (80, 3389)
+| project TimeGenerated, SourceIp, DestinationIp, DestinationPort, Action, Rule
+| order by TimeGenerated desc
+```
+
+The query searches the preceding hour. For older runs, replace the time filter with the test window and filter by firewall resource ID if multiple deployments share the workspace.
 
 ## Technical Skills Demonstrated
 
@@ -122,13 +145,12 @@ Firewall log ingestion and independent verification remain pending.
 - PowerShell Connectivity Testing
 - Network Troubleshooting
 - Azure Diagnostic Settings
+- Azure Monitor, Log Analytics and KQL
 
 ## Project Evidence
 
-Configuration screenshots and connectivity test results will be included in the Screenshots directory.
+[View the configuration, connectivity tests and firewall log results](Screenshots/).
 
 ## Project Status
 
-Phase 1 completed: Hub-and-spoke networking, network segmentation, centralized firewall routing and connectivity validation.
-
-Additional networking services will be implemented in subsequent phases.
+Phase 1 is complete. I validated hub-and-spoke routing, network segmentation and firewall decisions using connectivity tests and logs.
